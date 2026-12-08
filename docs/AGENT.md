@@ -13,6 +13,7 @@ The **AI agent** tab is a chat that edits the open project. You bring the model:
 | Anthropic Claude | [platform.claude.com](https://platform.claude.com/settings/keys) | Official SDK. Default model `claude-opus-5-5`. A request the model declines is retried on a fallback model automatically. |
 | OpenAI | [platform.openai.com](https://platform.openai.com/api-keys) | |
 | xAI Grok | [console.x.ai](https://console.x.ai) | |
+| Google Gemini | [aistudio.google.com](https://aistudio.google.com/apikey) | Through Gemini's OpenAI-compatible endpoint (`GEMINI_API_KEY`). Tools and images work; video input needs the native API and is not used here. |
 | Groq | [console.groq.com](https://console.groq.com/keys) | Fast open models |
 | OpenRouter | [openrouter.ai](https://openrouter.ai/keys) | One key for many models |
 | Together AI | [api.together.ai](https://api.together.ai/settings/api-keys) | |
