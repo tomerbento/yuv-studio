@@ -24,7 +24,7 @@ From the same machine no authentication is needed. Through a public address ever
 | `PUT /api/uploads/:uid?offset=N` | Raw bytes of the next piece (at most `chunkSize`, 8 MB). `N` must equal what already arrived, or the answer is 409 |
 | `GET /api/uploads/:uid` | `{ received, size }`: where to continue after a dropped connection |
 | `POST /api/uploads/:uid/complete` | Import the finished file; returns the asset. `DELETE /api/uploads/:uid` cancels |
-| `POST /api/projects/:id/assets/import` | `{ path }`: use a file already on the machine |
+| `POST /api/projects/:id/assets/import` | `{ path }`: use a media file already on the machine. Only under the folders in `STUDIO_IMPORT_ROOTS` (default: the home folder and the data folder), never system or credential folders; symlinks are judged by where they lead |
 | `POST /api/projects/:id/assets/import-url` | `{ url, addToTimeline?, broll?, start? }`: download a file from a public link. Returns a job |
 | `GET /api/projects/:id/assets/:assetId/file` | The media file (supports ranges) |
 | `GET /api/projects/:id/assets/:assetId/thumb/:i` | Filmstrip picture |

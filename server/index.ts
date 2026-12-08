@@ -19,6 +19,7 @@ import { listTemplates, projectFromTemplate, removeTemplate, saveTemplate } from
 import { addBrandBumper, applyBrand, createBrand, getBrand, listBrands, listStarters, logoPath, projectFromStarter, removeBrand, removeBrandLogo, resolveBrandId, setBrandLogo, updateBrand } from './brands';
 import { exportProject, num } from './export';
 import { mountUploads } from './uploads';
+import { checkImportPath } from './importGuard';
 import { downloadMedia } from './fetchUrl';
 import { assetCache, buildThumbs, getPeaks, importAsset, mediaExt, thumbTime, run, FFMPEG } from './media';
 import { createMcp } from './mcp';
@@ -371,7 +372,8 @@ app.post(
     if (/^[\\/]{2}/.test(file)) throw new Error('Network paths are not accepted. Copy the file to this computer first.');
     // From the internet (phone, remote MCP) a file path would reach any file on this computer: upload instead.
     if ((req as any).remote) throw new Error('Importing by file path works only on the computer itself. Upload the file instead.');
-    return importAsset(pid(req), file, req.body.name);
+    // Allowed folders, real path (symlinks followed), no system or credential folders, media extension only.
+    return importAsset(pid(req), checkImportPath(file), req.body.name);
   }),
 );
 /** Download a media file from a public link (e.g. a clip from an AI video tool) and add it to the project. */
