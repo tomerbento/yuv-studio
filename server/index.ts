@@ -17,7 +17,7 @@ import type { Asset, Project, Word } from '../shared/types';
 import { uid } from '../shared/types';
 import { listTemplates, projectFromTemplate, removeTemplate, saveTemplate } from './templates';
 import { addBrandBumper, applyBrand, createBrand, getBrand, listBrands, listStarters, logoPath, projectFromStarter, removeBrand, removeBrandLogo, resolveBrandId, setBrandLogo, updateBrand } from './brands';
-import { exportProject } from './export';
+import { exportProject, num } from './export';
 import { mountUploads } from './uploads';
 import { downloadMedia } from './fetchUrl';
 import { assetCache, buildThumbs, getPeaks, importAsset, mediaExt, thumbTime, run, FFMPEG } from './media';
@@ -295,6 +295,10 @@ app.put(
     const current = loadProject(pid(req));
     // Assets are owned by the server (imports, proxies); the editor only sends the timeline.
     const next: Project = { ...req.body, id: current.id, assets: current.assets, rev: current.rev, createdAt: current.createdAt };
+    // Size and frame rate end up in ffmpeg filter text at export: numbers only (see num() in export.ts).
+    next.width = num(next.width, 16, 16384, current.width, 1);
+    next.height = num(next.height, 16, 16384, current.height, 1);
+    next.fps = num(next.fps, 1, 240, current.fps, 0.001);
     saveProject(next, origin(req));
     return { rev: next.rev };
   }),

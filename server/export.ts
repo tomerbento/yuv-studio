@@ -103,8 +103,30 @@ function keyExpr(kfs: Keyframe[], get: (k: Keyframe) => number, v: string): stri
 }
 const varies = (kfs: Keyframe[] | null, get: (k: Keyframe) => number) => !!kfs && kfs.some((k) => Math.abs(get(k) - get(kfs[0])) > 1e-6);
 
+/** A finite number within [lo, hi], or the fallback. Sizes and frame rates are written into ffmpeg filter strings
+ *  (`color=s=WxH:r=FPS`, `fps=FPS`), where a string such as "64x64[out0];movie=..." would add filters of its own
+ *  (open other files or URLs). Everything that reaches a filter as text must be a plain number. */
+export function num(v: unknown, lo: number, hi: number, fallback: number, step = 0) {
+  const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  if (!Number.isFinite(x)) return fallback;
+  const c = Math.min(hi, Math.max(lo, x));
+  return step ? Math.round(c / step) * step : c;
+}
+const optNum = (v: unknown, lo: number, hi: number, step = 0) => (v == null || v === '' ? undefined : num(v, lo, hi, NaN, step));
+
 export async function exportProject(src: Project, opts: ExportOpts, baseUrl: string, update: (p: number, m?: string) => void) {
   const p: Project = JSON.parse(JSON.stringify(src));
+  p.width = num(p.width, 16, 16384, 1920, 1);
+  p.height = num(p.height, 16, 16384, 1080, 1);
+  p.fps = num(p.fps, 1, 240, 30, 0.001);
+  opts = { ...(opts || {}) };
+  for (const [k, lo, hi, step] of [['width', 16, 16384, 1], ['height', 16, 16384, 1], ['fps', 1, 240, 0.001], ['start', 0, 1e7, 0], ['end', 0, 1e7, 0]] as const) {
+    const v = optNum((opts as any)[k], lo, hi, step);
+    if (v !== undefined && Number.isNaN(v)) throw Object.assign(new Error(`${k} must be a number`), { status: 400 });
+    (opts as any)[k] = v;
+  }
+  if (opts.quality && !['high', 'medium', 'draft'].includes(opts.quality)) throw Object.assign(new Error('quality must be high, medium or draft'), { status: 400 });
+  if (opts.reframe && !['fit', 'fill'].includes(opts.reframe)) throw Object.assign(new Error('reframe must be fit or fill'), { status: 400 });
   const preset = opts.preset ? EXPORT_PRESETS.find((x) => x.id === opts.preset) : undefined;
   if (opts.preset && !preset) throw Object.assign(new Error(`Unknown preset "${opts.preset}". Presets: ${EXPORT_PRESETS.map((x) => x.id).join(', ')}`), { status: 400 });
   if (preset) opts = { ...opts, width: preset.width, height: preset.height, fps: opts.fps || preset.fps };
