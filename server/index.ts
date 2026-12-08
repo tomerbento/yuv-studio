@@ -46,7 +46,14 @@ const LOCAL_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${
 const REMOTE_HOSTS = new Set((process.env.STUDIO_ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
 const TOKEN = process.env.STUDIO_TOKEN || '';
 // A guessable token would be the only thing between the internet and this computer's files.
-if (REMOTE_HOSTS.size && (TOKEN.length < 32 || new Set(TOKEN).size < 12)) {
+const WEAK_TOKEN = TOKEN.length < 32 || new Set(TOKEN).size < 12;
+// Listening on anything but loopback (HOST=0.0.0.0, a LAN address...) puts the API on the network: same rule.
+const LOOPBACK_BIND = ['127.0.0.1', '::1', 'localhost'].includes(HOST.toLowerCase()) || /^127\./.test(HOST);
+if (!LOOPBACK_BIND && WEAK_TOKEN) {
+  console.error(`HOST=${HOST} listens on the network. Set STUDIO_TOKEN to a random secret of at least 32 characters first, or keep HOST=127.0.0.1 and use a tunnel (docs/REMOTE.md):\n  node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`);
+  process.exit(1);
+}
+if (REMOTE_HOSTS.size && WEAK_TOKEN) {
   console.error('STUDIO_ALLOWED_HOSTS opens the studio to the internet. Set STUDIO_TOKEN to a random secret of at least 32 characters first:\n  node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'base64url\'))"');
   process.exit(1);
 }
@@ -64,6 +71,13 @@ app.use((req, res, next) => {
   });
   // Case-insensitive like Express routing itself, so /API/Projects/... cannot skip the sandbox.
   if (/^\/(api\/projects\/[^/]+\/assets\/|exports\/|sfx\/|fonts\/)/i.test(req.path)) res.set('content-security-policy', "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; font-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+  next();
+});
+// Another website can still make the browser load studio URLs without an Origin header (<img>, <video>, <script>
+// tags, plain GETs). Browsers mark those Sec-Fetch-Site: cross-site; nothing of the studio's own needs them, and
+// API / MCP clients outside a browser do not send the header at all. Opening the studio from a link stays possible.
+app.use((req, res, next) => {
+  if (String(req.headers['sec-fetch-site'] || '') === 'cross-site' && req.headers['sec-fetch-mode'] !== 'navigate') return void res.status(403).json({ error: 'Forbidden: cross-site request' });
   next();
 });
 app.use((req, res, next) => {
@@ -345,6 +359,8 @@ const upload = multer({
     destination: DIRS.media,
     filename: (_req, file, cb) => cb(null, `${uid('m_')}${mediaExt(file.originalname)}`),
   }),
+  // The same ceiling as the chunked uploads; without one a single request could fill the disk.
+  limits: { fileSize: 20 * 1024 ** 3, files: 100, fields: 20, parts: 120 },
 });
 app.post(
   '/api/projects/:id/assets',
@@ -352,9 +368,17 @@ app.post(
   wrap(async (req) => {
     loadProject(pid(req));
     const out: Asset[] = [];
-    for (const f of (req.files as Express.Multer.File[]) || []) {
-      const name = Buffer.from(f.originalname, 'latin1').toString('utf8');
-      out.push(await importAsset(pid(req), f.path, name));
+    const files = (req.files as Express.Multer.File[]) || [];
+    try {
+      for (const f of files) {
+        const name = Buffer.from(f.originalname, 'latin1').toString('utf8').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200);
+        out.push(await importAsset(pid(req), f.path, name));
+      }
+    } catch (e) {
+      // A file that is not media (or any file after it) is not kept in data/media.
+      const kept = new Set(out.map((a) => a.path));
+      for (const f of files) if (!kept.has(path.resolve(f.path))) fs.rmSync(f.path, { force: true });
+      throw e;
     }
     return out;
   }),

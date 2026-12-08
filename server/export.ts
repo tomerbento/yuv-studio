@@ -48,6 +48,16 @@ async function renderTextLayer(p: Project, dir: string, baseUrl: string, totalFr
   const browser = await puppeteer.launch({ executablePath: findBrowser(), headless: true, args: ['--no-sandbox', '--disable-gpu', '--force-color-profile=srgb'] });
   try {
     const page = await browser.newPage();
+    // The renderer draws the project's text on a canvas from the studio's own page, fonts and files. Anything else
+    // (another host, file://, the home network) is refused, so text or a font name in a project can never make
+    // this Chrome (which runs without its sandbox) fetch from elsewhere.
+    const own = new URL(baseUrl).origin;
+    await page.setRequestInterception(true);
+    page.on('request', (r) => {
+      const u = r.url();
+      if (u.startsWith('data:') || u.startsWith('blob:') || (/^https?:/.test(u) && new URL(u).origin === own)) void r.continue();
+      else void r.abort('blockedbyclient');
+    });
     await page.goto(`${baseUrl}/render.html`, { waitUntil: 'load' });
     await page.waitForFunction('window.__ready === true', { timeout: 30000 });
     await page.evaluate((proj) => (window as any).__setProject(proj), p as any);
